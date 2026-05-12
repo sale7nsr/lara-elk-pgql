@@ -4,10 +4,16 @@ set -e
 cd /var/www/html
 
 if [ ! -f composer.json ]; then
-    echo "[entrypoint] No Laravel project detected — bootstrapping laravel/laravel into /var/www/html"
-    composer create-project --no-interaction --prefer-dist laravel/laravel /tmp/laravel
-    cp -a /tmp/laravel/. /var/www/html/
-    rm -rf /tmp/laravel
+    if [ "${BOOTSTRAP_LARAVEL:-false}" = "true" ]; then
+        echo "[entrypoint] No Laravel project detected — bootstrapping laravel/laravel into /var/www/html"
+        composer create-project --no-interaction --prefer-dist laravel/laravel /tmp/laravel
+        cp -a /tmp/laravel/. /var/www/html/
+        rm -rf /tmp/laravel
+    else
+        echo "[entrypoint] Waiting for another container to bootstrap /var/www/html..."
+        while [ ! -f composer.json ]; do sleep 1; done
+        echo "[entrypoint] composer.json appeared, continuing"
+    fi
 fi
 
 if [ ! -f .env ]; then
@@ -35,6 +41,7 @@ set_env LOG_CHANNEL "stack"
 set_env LOG_STACK "single,logstash"
 set_env LOGSTASH_HOST "${LOGSTASH_HOST:-logstash}"
 set_env LOGSTASH_PORT "${LOGSTASH_PORT:-5000}"
+set_env QUEUE_CONNECTION "${QUEUE_CONNECTION:-database}"
 
 if ! grep -qE '^APP_KEY=base64:' .env; then
     php artisan key:generate --force || true
