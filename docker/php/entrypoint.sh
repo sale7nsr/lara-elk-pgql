@@ -16,6 +16,20 @@ if [ ! -f composer.json ]; then
     fi
 fi
 
+# Install dependencies when vendor/ is missing (e.g. fresh git clone — vendor/
+# isn't tracked). Only the BOOTSTRAP_LARAVEL container actually runs the
+# install; siblings (queue worker) wait so they don't race on the shared volume.
+if [ ! -f vendor/autoload.php ]; then
+    if [ "${BOOTSTRAP_LARAVEL:-false}" = "true" ]; then
+        echo "[entrypoint] vendor/ missing — running composer install"
+        composer install --no-interaction --prefer-dist --no-progress
+    else
+        echo "[entrypoint] Waiting for vendor/autoload.php..."
+        while [ ! -f vendor/autoload.php ]; do sleep 1; done
+        echo "[entrypoint] vendor/ ready, continuing"
+    fi
+fi
+
 if [ ! -f .env ]; then
     cp .env.example .env
 fi

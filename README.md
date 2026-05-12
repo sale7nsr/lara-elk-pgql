@@ -117,9 +117,11 @@ cd "laravel + elk "
 docker compose up -d --build
 ```
 
-Wait ~30s on first run for the app container to finish `composer
-create-project` + `key:generate`. The Postgres healthcheck gates the app, and
-the ES healthcheck gates Logstash and Kibana.
+On first boot the `app` container runs `composer install` automatically
+if `vendor/` is missing (fresh clone), or `composer create-project` if
+even `composer.json` is missing (truly empty `src/`). The `queue` worker
+waits for `vendor/autoload.php` to appear, then starts. `.env` is generated
+from `.env.example` and `APP_KEY` is filled in. Allow ~30–60s on first run.
 
 Then seed and index sample data:
 
