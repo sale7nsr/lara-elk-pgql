@@ -6,7 +6,7 @@ cd /var/www/html
 if [ ! -f composer.json ]; then
     if [ "${BOOTSTRAP_LARAVEL:-false}" = "true" ]; then
         echo "[entrypoint] No Laravel project detected — bootstrapping laravel/laravel into /var/www/html"
-        composer create-project --no-interaction --prefer-dist laravel/laravel /tmp/laravel
+        composer create-project --no-interaction --prefer-dist 'laravel/laravel:^10.0' /tmp/laravel
         cp -a /tmp/laravel/. /var/www/html/
         rm -rf /tmp/laravel
     else
