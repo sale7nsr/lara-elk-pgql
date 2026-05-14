@@ -81,6 +81,44 @@
 </footer>
 
 <script>
+    // Adapts the Meilisearch-style `{ results: [{ indexUid, hits: [{_formatted, _rankingScore}], limit, offset, estimatedTotalHits }] }`
+    // response into a flat list the existing UI code expects: hits with
+    // {type, id, index, score, source, highlight}, plus total/breakdown.
+    window.unpackSearchResults = function (j) {
+        const results = j.results || [];
+        const hits = [];
+        const breakdown = {};
+        let total = 0;
+        for (const r of results) {
+            breakdown[r.indexUid] = r.estimatedTotalHits || 0;
+            total += r.estimatedTotalHits || 0;
+            for (const h of (r.hits || [])) {
+                const f = h._formatted || {};
+                const source = {};
+                const highlight = {};
+                for (const k in f) {
+                    const v = f[k];
+                    if (typeof v === 'string' && v.indexOf('<mark>') !== -1) {
+                        highlight[k] = [v];
+                        source[k] = v.replace(/<\/?mark>/g, '');
+                    } else {
+                        source[k] = v;
+                    }
+                }
+                hits.push({
+                    type:      f._type || r.indexUid,
+                    id:        f.id,
+                    index:     r.indexUid,
+                    score:     h._rankingScore,
+                    source,
+                    highlight,
+                });
+            }
+        }
+        hits.sort((a, b) => (b.score || 0) - (a.score || 0));
+        return { hits, total, took_ms: j.took_ms || 0, breakdown };
+    };
+
     function globalSearch() {
         return {
             q: '',
@@ -96,7 +134,7 @@
                 try {
                     const r = await fetch(`/api/search?q=${encodeURIComponent(this.q)}&size=8`, { signal: this.controller.signal });
                     const j = await r.json();
-                    this.hits = j.hits || [];
+                    this.hits = window.unpackSearchResults(j).hits;
                 } catch (e) { /* aborted or network */ }
                 finally { this.loading = false; }
             },

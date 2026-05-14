@@ -37,19 +37,20 @@ class SearchController extends Controller
             ? array_values(array_filter(array_map('trim', explode(',', $data['types']))))
             : null;
 
-        $result = $this->search->globalSearch(
+        $size = (int) ($data['size'] ?? 20);
+        $from = (int) ($data['from'] ?? 0);
+
+        $result = $this->search->multiSearch(
             query: $data['q'],
-            size:  (int) ($data['size'] ?? 20),
-            from:  (int) ($data['from'] ?? 0),
+            size:  $size,
+            from:  $from,
             only:  $only,
         );
 
         return response()->json([
-            'query'     => $data['q'],
-            'total'     => $result['total'],
-            'took_ms'   => $result['took_ms'],
-            'hits'      => $result['hits'],
-            'breakdown' => $result['breakdown'],
+            'query'   => $data['q'],
+            'took_ms' => $result['took_ms'],
+            'results' => $this->formatResults($result['per_type'], $size, $from),
         ]);
     }
 
@@ -65,24 +66,55 @@ class SearchController extends Controller
             'from' => ['nullable', 'integer', 'min:0', 'max:10000'],
         ]);
 
+        $size = (int) ($data['size'] ?? 20);
+        $from = (int) ($data['from'] ?? 0);
+
         $result = $this->search->searchByType(
             type:  $type,
             query: $data['q'],
-            size:  (int) ($data['size'] ?? 20),
-            from:  (int) ($data['from'] ?? 0),
+            size:  $size,
+            from:  $from,
         );
 
         return response()->json([
-            'type'    => $type,
             'query'   => $data['q'],
-            'total'   => $result['total'],
             'took_ms' => $result['took_ms'],
-            'hits'    => $result['hits']->map(function ($model) {
-                $arr = $model->toArray();
-                $arr['_score']     = $model->getAttribute('_score');
-                $arr['_highlight'] = $model->getAttribute('_highlight');
-                return $arr;
-            }),
+            'results' => $this->formatResults([$type => $result], $size, $from),
         ]);
+    }
+
+    /**
+     * Shape per-type results into the Meilisearch-style `results[]` payload:
+     * one entry per indexUid, each with its own hits + pagination window.
+     * `_formatted` is the source with highlighted fragments overlaid (mark
+     * tags inline). `_rankingScore` is the raw ES _score.
+     */
+    private function formatResults(array $perType, int $size, int $from): array
+    {
+        $results = [];
+        foreach ($perType as $type => $r) {
+            $results[] = [
+                'indexUid'           => $type,
+                'hits'               => array_map(fn ($h) => [
+                    '_formatted'    => $this->mergeFormatted($h['source'], $h['highlight']),
+                    '_rankingScore' => $h['score'],
+                ], $r['hits']),
+                'limit'              => $size,
+                'offset'             => $from,
+                'estimatedTotalHits' => $r['total'],
+            ];
+        }
+        return $results;
+    }
+
+    private function mergeFormatted(array $source, array $highlight): array
+    {
+        $formatted = $source;
+        foreach ($highlight as $field => $fragments) {
+            $formatted[$field] = is_array($fragments)
+                ? implode(' … ', $fragments)
+                : (string) $fragments;
+        }
+        return $formatted;
     }
 }

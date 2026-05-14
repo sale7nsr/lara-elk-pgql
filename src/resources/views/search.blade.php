@@ -175,10 +175,11 @@ function searchPage(initialQ, initialTypes, idleStats) {
             try {
                 const r = await fetch('/api/search?' + params.toString(), { signal: this.controller.signal });
                 const j = await r.json();
-                this.hits      = j.hits      || [];
-                this.total     = j.total     || 0;
-                this.took_ms   = j.took_ms   || 0;
-                this.breakdown = j.breakdown || {};
+                const u = window.unpackSearchResults(j);
+                this.hits      = u.hits;
+                this.total     = u.total;
+                this.took_ms   = j.took_ms || u.took_ms || 0;
+                this.breakdown = u.breakdown;
                 history.replaceState(null, '', '/search?' + params.toString());
             } catch (e) { /* aborted */ }
             finally { this.loading = false; }
